@@ -88,7 +88,7 @@ class PriceTests(unittest.TestCase):
 
     def test_mysql_budget_is_applied_before_result_limit_and_uses_raw_record_provenance(self):
         rows = []
-        for pid, amount in [("P001", 900), ("P002", 198)]:
+        for pid, amount in [("P001", 900), ("P002", 198), ("P003", 300), ("P004", 155)]:
             row = deepcopy(self.dataset.tables["products"][0])
             row.update(product_id=pid, price_cny=amount, strict_product_filter_eligible=True)
             row["null_fill"]["fields"]["price_cny"]["after"] = amount
@@ -100,7 +100,10 @@ class PriceTests(unittest.TestCase):
 
         def read(query, params=()):
             if "v_product_basic" in query:
-                return deepcopy(rows[:params[-1]])
+                candidates = rows
+                if "p.product_id > %s" in query:
+                    candidates = [row for row in rows if row["product_id"] > params[-2]]
+                return deepcopy(candidates[:params[-1]])
             if "product_grape" in query:
                 return []
             self.fail("unexpected read")
@@ -110,6 +113,8 @@ class PriceTests(unittest.TestCase):
         self.assertEqual([r["product_id"] for r in result], ["P002"])
         self.assertEqual(result[0]["display_price"]["amount"], 198)
         self.assertNotIn("raw_record", result[0])
+        next_page = repo.filter_products(ProductFilters(price_max=200), None, limit=1, after_product_id="P002")
+        self.assertEqual([r["product_id"] for r in next_page], ["P004"])
 
     def test_known_price_questions_keep_structured_route_with_model_configured(self):
         class UnexpectedModel:

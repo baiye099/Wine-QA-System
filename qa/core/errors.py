@@ -24,3 +24,7 @@ class KnowledgeNotReady(QAError):
 class ModelError(QAError):
     pass
 
+
+class WebLookupError(QAError):
+    pass
+

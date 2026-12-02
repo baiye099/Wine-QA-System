@@ -43,12 +43,12 @@
 mysql --host=127.0.0.1 --port=3306 --user=root --password --default-character-set=utf8mb4
 ```
 
-进入MySQL提示符后执行：
+从项目根目录启动客户端，进入 MySQL 提示符后执行：
 
 ```sql
-SOURCE E:/PythonProject/NLP/QASystem/database/01_schema_mysql.sql;
-SOURCE E:/PythonProject/NLP/QASystem/database/02_data_mysql.sql;
-SOURCE E:/PythonProject/NLP/QASystem/database/03_verify_mysql.sql;
+SOURCE database/01_schema_mysql.sql;
+SOURCE database/02_data_mysql.sql;
+SOURCE database/03_verify_mysql.sql;
 ```
 
 账号需要具备目标库的建库、建表、创建视图和写入权限。数据写入以事务组织；客户端遇错应停止并回滚，不要忽略错误继续执行最后的COMMIT。DDL与数据写入是两份脚本，不能视为一个跨文件原子事务。
@@ -213,7 +213,7 @@ SQL已根据当前正式数据重新生成，两套真实数据库已经导入�
 
 ## 6. 统一导入工具
 
-在已安装项目依赖的Python环境执行；本机使用 `E:/Anaconda/envs/nlpbase_GPU/python.exe`。
+请在已安装项目依赖的 Python 环境中执行。
 
 ```powershell
 python database/import_databases.py

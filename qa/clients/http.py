@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..core.config import Settings
+from ..core.deadline import remaining
 from ..core.errors import ModelError
 from ..models.vector import validate_vector
 
@@ -16,10 +17,11 @@ class CompatibleHTTP:
 
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         try:
-            with httpx.Client(timeout=self.timeout, follow_redirects=False) as client:
+            with httpx.Client(timeout=remaining(self.timeout), follow_redirects=False) as client:
                 response = client.post(self.base_url + path, json=payload, headers=headers)
                 response.raise_for_status()
                 result = response.json()
+                remaining()
                 if not isinstance(result, dict):
                     raise ValueError("expected object")
                 return result

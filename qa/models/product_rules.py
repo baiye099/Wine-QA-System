@@ -6,6 +6,8 @@ from math import isfinite
 from ..core.config import Settings
 from ..schemas.query import ProductFilters
 
+TYPE_FIELDS = ("color", "sweetness", "is_sparkling")
+
 
 def approved_display_price(product: dict) -> dict | None:
     """仅接受本次审核生成且数值与来源记录一致的展示价格。"""

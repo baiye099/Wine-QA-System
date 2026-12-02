@@ -1,7 +1,7 @@
 {
   "as_of_date": "2026-11-15",
-  "base_dir": "E:\\PythonProject\\NLP\\QASystem\\work\\data_merge_20261115_b97e7d737f92\\baseline_data",
-  "bundle_dir": "E:\\PythonProject\\NLP\\QASystem\\data_cleaning\\wine_general_knowledge_20261111",
+  "base_dir": "data/",
+  "bundle_dir": "data_cleaning/wine_general_knowledge_20261111/",
   "knowledge_before": 138,
   "knowledge_added": 90,
   "knowledge_after": 228,

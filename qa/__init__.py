@@ -7,7 +7,7 @@ if TYPE_CHECKING:
     from .core.config import Settings
     from .models.conversation import ConversationState
 
-__version__ = "0.2.0"
+__version__ = "0.6.2"
 __all__ = ["Settings", "ConversationState", "build_service", "__version__"]
 
 

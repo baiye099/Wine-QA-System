@@ -1,0 +1,24 @@
+{
+  "name": "ningxia-wine-qa",
+  "version": "0.6.2",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "2.3.2",
+    "dompurify": "3.4.17",
+    "element-plus": "2.14.7",
+    "markdown-it": "15.0.3",
+    "vue": "3.5.44"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.10",
+    "vite": "7.3.7"
+  }
+}

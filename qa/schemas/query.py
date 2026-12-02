@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, StrictBool, model_validator
 
 from .base import Contract
 
 EntityType = Literal["Winery", "Product", "Region", "GrapeVariety", "Flavor", "Concept"]
-Intent = Literal["winery", "product", "filter", "knowledge", "clarify"]
+Intent = Literal["winery", "product", "filter", "knowledge", "clarify", "winery_list", "product_types"]
+ListIntent = Literal["filter", "winery_list"]
+LIST_INTENTS = ("filter", "winery_list")
+ProductDetail = Literal["flavor"]
 BusinessID = str
 FilterName = Literal["color", "sweetness", "volume_ml", "vintage", "winery_id", "region_id", "grape_id",
                      "grape_only", "is_sparkling", "alcohol_max", "price_min", "price_max"]
@@ -49,11 +52,14 @@ class ProductFilters(Contract):
 
 class ParsedQuery(Contract):
     intent: Intent
+    detail: ProductDetail | None = None
     filters: ProductFilters = Field(default_factory=ProductFilters)
     remove_filters: list[FilterName] = Field(default_factory=list)
     inherit_filters: bool = False
     entity_ids: list[str] = Field(default_factory=list, max_length=10)
-    result_position: int | None = Field(default=None, ge=1, le=50)
+    result_position: int | None = Field(default=None, ge=1)
+    result_count: Annotated[int, Field(strict=True, ge=1)] | Literal["all"] | None = None
+    next_page: bool = False
     references_current: bool = False
     scope: Literal["all", "last_results"] = "all"
     preferences: list[str] = Field(default_factory=list, max_length=10)

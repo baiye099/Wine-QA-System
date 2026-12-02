@@ -21,7 +21,6 @@ from qa.db.mysql_tables import build_tables
 from qa.db.snapshot import load_dataset
 
 REVISION = "realistic-null-fill-20261116-v1"
-RULES_PATH = SCRIPT_DIR / "realistic_null_fill_rules.json"
 TARGET_KEYS = {"winery": ["winery_id"], "product": ["product_id"],
                "product_grape": ["head_id", "tail_id"], "price_observation": ["price_id"],
                "professional_review": ["review_id"]}
@@ -185,12 +184,12 @@ def validate_preservation(before, after):
     require(before["knowledge"] == after["knowledge"], "知识原文发生变化")
 
 
-def stage(base, output):
+def stage(base, output, rules_path):
     from validate import validate_directory
     base, output = base.resolve(), output.resolve()
     for protected in [base, ROOT / "data", ROOT / "data_raw"]:
         require(not (output == protected or output.is_relative_to(protected) or protected.is_relative_to(output)), "必须使用独立暂存目录")
-    rules = json.loads(RULES_PATH.read_text(encoding="utf-8"))
+    rules = json.loads(rules_path.read_text(encoding="utf-8"))
     dataset = load_dataset(base)
     require(dataset.snapshot == rules["base_snapshot"], "数据版本与已审核版本不一致")
     before = dataset.tables
@@ -246,7 +245,7 @@ def stage(base, output):
     manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
     manifest.update(as_of_date=rules["as_of_date"], output_root=str(ROOT / "data"),
                     null_fill_revision=REVISION, null_fill_base_manifest_sha256=sha256(base / "manifest.json"),
-                    null_fill_rules_sha256=sha256(RULES_PATH),
+                    null_fill_rules_sha256=sha256(rules_path),
                     script_hashes={p.name: sha256(p) for p in sorted(SCRIPT_DIR.glob("*.py"))})
     manifest["output_files"] = [{"path": p.relative_to(output).as_posix(), "size_bytes": p.stat().st_size, "sha256": sha256(p)}
                                 for p in sorted(output.rglob("*")) if p.is_file() and p.name not in {"manifest.json", "validation_report.json"}]
@@ -267,9 +266,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--rules", type=Path, required=True, help="未公开的完整审核规则文件")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
-    result = stage(args.base_dir, args.output_dir)
+    result = stage(args.base_dir, args.output_dir, args.rules)
     if args.apply:
         from merge_general_knowledge import apply_staged
         apply_staged(args.base_dir, args.output_dir, ROOT / "data")

@@ -5,17 +5,25 @@ from __future__ import annotations
 import time
 
 from ..core.config import Settings
+from ..core.deadline import remaining
 from ..core.errors import DataVersionError
 from ..db.mysql import decode_row, mysql_read_connection
 from ..db.mysql_tables import build_tables
 from ..models.dataset import Dataset
-from ..models.product_rules import attach_prices, matches_filters
+from ..models.product_rules import TYPE_FIELDS, attach_prices, matches_filters
 from ..schemas.query import EntityRef, ProductFilters
 from ..schemas.response import Source
 
 
-def compile_product_query(filters: ProductFilters, product_ids: list[str] | None, limit: int) -> tuple[str, list]:
+def compile_product_query(filters: ProductFilters, product_ids: list[str] | None, limit: int,
+                          *, after_product_id: str | None = None) -> tuple[str, list]:
     """只有常量白名单中的列/JSON路径可拼入语句；用户值一律绑定。"""
+    where, params = product_conditions(filters, product_ids, after_product_id)
+    return f"SELECT p.* FROM v_product_basic p WHERE {where} ORDER BY p.product_id LIMIT %s", [*params, limit]
+
+
+def product_conditions(filters: ProductFilters, product_ids: list[str] | None = None,
+                       after_product_id: str | None = None) -> tuple[str, list]:
     clauses, params = ["p.strict_product_filter_eligible = 1"], []
     for field in ("color", "sweetness", "volume_ml", "vintage", "region_id", "is_sparkling"):
         value = getattr(filters, field)
@@ -41,8 +49,10 @@ def compile_product_query(filters: ProductFilters, product_ids: list[str] | None
         else:
             clauses.append("p.product_id IN (" + ",".join(["%s"] * len(product_ids)) + ")")
             params.extend(product_ids)
-    params.append(limit)
-    return "SELECT p.* FROM v_product_basic p WHERE " + " AND ".join(clauses) + " ORDER BY p.product_id LIMIT %s", params
+    if after_product_id is not None:
+        clauses.append("p.product_id > %s")
+        params.append(after_product_id)
+    return " AND ".join(clauses), params
 
 
 class MySQLRepository:
@@ -53,7 +63,9 @@ class MySQLRepository:
     def _read(self, query: str, params=()) -> list[dict]:
         with mysql_read_connection(self.settings) as connection, connection.cursor() as cursor:
             cursor.execute(query, params)
-            return [decode_row(r) for r in cursor.fetchall()]
+            rows = [decode_row(r) for r in cursor.fetchall()]
+            remaining()
+            return rows
 
     def ensure_ready(self) -> None:
         if self._checked_at is not None and time.monotonic() - self._checked_at < 60:
@@ -61,6 +73,7 @@ class MySQLRepository:
         # MySQL 现有表无快照列：比对全部正式行和真实查询列，不能凭旧报告宣称版本一致。
         with mysql_read_connection(self.settings) as connection, connection.cursor() as cursor:
             for table in build_tables(self.dataset):
+                remaining()
                 cursor.execute(f"SELECT * FROM `{table.name}`")
                 actual = [decode_row(r) for r in cursor.fetchall()]
                 key_columns = sorted(table.primary)
@@ -114,11 +127,46 @@ class MySQLRepository:
             row.pop("raw_record", None)
         return rows
 
-    def filter_products(self, filters: ProductFilters, product_ids: list[str] | None, limit: int) -> list[dict]:
+    def list_wineries(self, limit: int | None, region_id: str | None = None,
+                      *, after_winery_id: str | None = None) -> list[dict]:
+        query = ("SELECT w.winery_id, w.name, w.region_id, r.name AS region_name, w.source_ids "
+                 "FROM winery w LEFT JOIN region r ON r.region_id = w.region_id")
+        clauses, params = [], []
+        if region_id is not None:
+            clauses.append("w.region_id = %s")
+            params.append(region_id)
+        if after_winery_id is not None:
+            clauses.append("w.winery_id > %s")
+            params.append(after_winery_id)
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY w.winery_id"
+        if limit is not None:
+            query += " LIMIT %s"
+            params.append(limit)
+        return self._read(query, tuple(params))
+
+    def summarize_product_types(self, filters: ProductFilters) -> list[dict]:
+        if filters.price_min is not None or filters.price_max is not None:
+            raise ValueError("类型汇总不支持价格条件")
+        where, params = product_conditions(filters)
+        query = ("WITH matched AS (SELECT p.color, p.sweetness, p.is_sparkling, p.field_filter_eligibility "
+                 f"FROM v_product_basic p WHERE {where}) ")
+        groups = []
+        for field in TYPE_FIELDS:
+            value = (f"CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(field_filter_eligibility, '$.{field}')) = 'true' "
+                     f"THEN CAST({field} AS CHAR) END")
+            groups.append(f"SELECT '{field}' AS dimension, {value} AS value, COUNT(*) AS count "
+                          "FROM matched GROUP BY value")
+        return self._read(query + " UNION ALL ".join(groups) + " ORDER BY dimension, value", params)
+
+    def filter_products(self, filters: ProductFilters, product_ids: list[str] | None, limit: int | None,
+                        *, after_product_id: str | None = None) -> list[dict]:
         has_budget = filters.price_min is not None or filters.price_max is not None
         # 价格资格在Python中检查；必须先筛完预算，再截取展示数量。
-        candidate_limit = len(self.dataset.tables["products"]) if has_budget else limit
-        query, params = compile_product_query(filters, product_ids, candidate_limit)
+        catalog_size = len(self.dataset.tables["products"])
+        candidate_limit = catalog_size if has_budget or limit is None else min(limit, catalog_size)
+        query, params = compile_product_query(filters, product_ids, candidate_limit, after_product_id=after_product_id)
         rows = self._attach_prices(self._attach_grapes(self._read(query, params)))
         return [r for r in rows if matches_filters(r, filters)][:limit]
 

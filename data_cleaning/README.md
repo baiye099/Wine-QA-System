@@ -168,7 +168,7 @@ python data_cleaning/clean.py --raw-dir data_raw --output-dir data --as-of-date 
 
 ## 8. 2026-11-15 新增通用常识增量包
 
-本批原始输入：`D:/Desktop/葡萄酒通用常识知识库_20261111/`。16个原文件已原样归档到项目
+16 个原始文件已归档到项目
 `data_raw/葡萄酒通用常识知识库_20261111/`，桌面原目录保持不变。增量清洗结果位于
 [`wine_general_knowledge_20261111/`](wine_general_knowledge_20261111/README.md)。按后续要求，已合并到主 `data` 并导入两套数据库。
 
@@ -219,8 +219,10 @@ python data_cleaning/validate.py
 填充前完整主数据位于 `work/null_fill_20261116_a0e0cd5b72c5/baseline_data`，数据库及原向量备份位于同级 `database_before`。复现到独立目录：
 
 ```powershell
-python data_cleaning/fill_nulls.py --base-dir work/null_fill_20261116_a0e0cd5b72c5/baseline_data --output-dir work/null_fill_20261116_a0e0cd5b72c5/rebuilt_filled_data
+python data_cleaning/fill_nulls.py --rules work/realistic_null_fill_rules.private.json --base-dir work/null_fill_20261116_a0e0cd5b72c5/baseline_data --output-dir work/null_fill_20261116_a0e0cd5b72c5/rebuilt_filled_data
 python data_cleaning/validate.py
 ```
 
 填充脚本仅接受本次审核的基准快照。`--apply` 要求主data仍等于该基准，本次已填充后的主data不能再次套用。今后重跑基础清洗或通用知识合并，应先输出到独立目录，保留已审核的填充值后再发布。
+
+公开仓库的补齐规则仅供查看。重放历史补齐时，用 `--rules` 指向本地 `work/` 目录内的完整审核规则。

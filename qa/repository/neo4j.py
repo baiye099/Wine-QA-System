@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from threading import Lock
+
+from pydantic import ValidationError
+
 from ..core.config import Settings
 from ..core.errors import DataVersionError, KnowledgeNotReady, ModelError
 from ..db.neo4j import connect_neo4j, read_cypher, validate_index
 from ..models.dataset import Dataset
 from ..models.vector import validate_vector
-from ..schemas.response import KnowledgeChunk
+from ..schemas.response import KnowledgeChunk, ProductFlavor
 
 CHUNK_SCOPE = """
 k.qa_dataset = $dataset AND k.qa_snapshot = $snapshot
@@ -25,6 +29,7 @@ class Neo4jRepository:
     def __init__(self, settings: Settings, dataset: Dataset):
         self.settings, self.dataset, self._driver = settings, dataset, None
         self.chunk_map = {r["knowledge_id"]: r for r in dataset.tables["knowledge"]}
+        self._driver_lock = Lock()
 
     @property
     def parameters(self) -> dict:
@@ -33,9 +38,10 @@ class Neo4jRepository:
 
     @property
     def driver(self):
-        if self._driver is None:
-            self._driver = connect_neo4j(self.settings)
-        return self._driver
+        with self._driver_lock:
+            if self._driver is None:
+                self._driver = connect_neo4j(self.settings)
+            return self._driver
 
     def _read(self, query: str, **params) -> list[dict]:
         return read_cypher(self.driver, self.settings.neo4j_database, query, {**self.parameters, **params})
@@ -62,6 +68,29 @@ class Neo4jRepository:
             RETURN DISTINCT properties(k) AS chunk ORDER BY chunk.knowledge_id LIMIT $limit
             """, entity_ids=entity_ids, limit=limit)
         return self._chunks(rows)
+
+    def product_flavors(self, product_ids: list[str]) -> list[ProductFlavor]:
+        if not product_ids:
+            return []
+        rows = self._read("""
+            MATCH (p:QAEntity:Product)
+            WHERE p.product_id IN $product_ids
+              AND p.qa_dataset = $dataset AND p.qa_snapshot = $snapshot
+            OPTIONAL MATCH (p)-[r:HAS_FLAVOR]->(f:QAEntity:Flavor)
+            WHERE r.qa_dataset = $dataset AND r.qa_snapshot = $snapshot
+              AND f.qa_dataset = $dataset AND f.qa_snapshot = $snapshot
+              AND r.review_status = 'accepted'
+            RETURN p.product_id AS product_id, f.entity_id AS flavor_id,
+                   f.name AS label, r.source_ids AS source_ids
+            ORDER BY product_id, flavor_id
+            """, product_ids=product_ids)
+        # 保留无风味的产品行，以区分资料缺失和图谱里的酒款未同步。
+        if {row["product_id"] for row in rows} != set(product_ids):
+            raise DataVersionError("Neo4j 当前快照缺少相应酒款，请核对数据版本。")
+        try:
+            return [ProductFlavor(**row) for row in rows if row["flavor_id"] is not None]
+        except ValidationError as exc:
+            raise DataVersionError("Neo4j 风味记录缺少标签或有效来源。") from exc
 
     def vector_indexes(self) -> list[dict]:
         return self._read("""
@@ -125,6 +154,7 @@ class Neo4jRepository:
         return self._chunks(rows)
 
     def close(self) -> None:
-        if self._driver is not None:
-            self._driver.close()
-            self._driver = None
+        with self._driver_lock:
+            if self._driver is not None:
+                self._driver.close()
+                self._driver = None

@@ -1,7 +1,11 @@
-"""Streamlit 启动文件。使用 python -m streamlit run app.py。"""
+"""Vue 和问答 API 的本地启动入口。"""
 
-from qa.router.streamlit_ui import main
+from qa.router.web import create_app
+
+app = create_app()
 
 
 if __name__ == "__main__":
-    main()
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8000)

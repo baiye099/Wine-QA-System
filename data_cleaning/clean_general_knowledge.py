@@ -17,8 +17,7 @@ from clean import ROOT, SCRIPT_DIR, TZ_CN, REL_TYPES, key_text, sha256, stable_i
 from validate import schema_errors
 
 
-LOCAL_INPUT = ROOT / "data_raw" / "葡萄酒通用常识知识库_20261111"
-DEFAULT_INPUT = LOCAL_INPUT if LOCAL_INPUT.is_dir() else Path("D:/Desktop/葡萄酒通用常识知识库_20261111")
+DEFAULT_INPUT = ROOT / "data_raw" / "葡萄酒通用常识知识库_20261111"
 DEFAULT_OUTPUT = SCRIPT_DIR / "wine_general_knowledge_20261111"
 RULES_PATH = SCRIPT_DIR / "general_knowledge_rules.json"
 ID_FIELDS = {"sources": "source_id", "knowledge": "knowledge_id", "entities": "entity_id",

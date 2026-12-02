@@ -7,6 +7,7 @@ from contextlib import closing, contextmanager
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from ..core.deadline import remaining
 from ..core.errors import BackendUnavailable
 
 if TYPE_CHECKING:
@@ -21,13 +22,13 @@ def decode_row(row: dict) -> dict:
             for k, v in row.items()}
 
 
-def connect_mysql(settings: Settings, *, io_timeout: int = 10):
+def connect_mysql(settings: Settings, *, io_timeout: float = 10):
     import pymysql
 
     return pymysql.connect(host=settings.mysql_host, port=settings.mysql_port, user=settings.mysql_user,
                            password=settings.mysql_password.get_secret_value(), database=settings.mysql_database,
                            charset="utf8mb4", cursorclass=pymysql.cursors.DictCursor, autocommit=False,
-                           connect_timeout=5, read_timeout=io_timeout, write_timeout=io_timeout)
+                           connect_timeout=remaining(5), read_timeout=remaining(io_timeout), write_timeout=remaining(io_timeout))
 
 
 @contextmanager
@@ -40,6 +41,9 @@ def mysql_read_connection(settings: Settings):
         with closing(connect_mysql(settings)) as connection:
             try:
                 with connection.cursor() as cursor:
+                    budget = remaining()
+                    if budget is not None:
+                        cursor.execute("SET SESSION MAX_EXECUTION_TIME = %s", (max(1, int(budget * 1000)),))
                     cursor.execute("START TRANSACTION READ ONLY")
                 yield connection
             finally:

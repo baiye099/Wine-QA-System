@@ -22,6 +22,9 @@ class Settings(BaseModel):
     dataset: str = "wine-qa-system"
     snapshot: str = ""
     max_results: int = Field(default=10, ge=1, le=50)
+    enable_db_fallback: bool = False
+    enable_web_fallback: bool = False
+    fallback_timeout_seconds: float = Field(default=25, gt=0, le=120)
     price_enabled: bool = False
     display_price_enabled: bool = True
     price_max_age_days: int = Field(default=30, ge=1, le=365)
@@ -72,7 +75,9 @@ class Settings(BaseModel):
         values.update(os.environ if env is None else env)
         names = {"backend": "QA_BACKEND", "data_dir": "QA_DATA_DIR", "dataset": "QA_DATASET",
                  "snapshot": "QA_SNAPSHOT", "max_results": "QA_MAX_RESULTS", "price_enabled": "QA_PRICE_ENABLED",
-                 "price_max_age_days": "QA_PRICE_MAX_AGE_DAYS", "display_price_enabled": "QA_DISPLAY_PRICE_ENABLED"}
+                 "price_max_age_days": "QA_PRICE_MAX_AGE_DAYS", "display_price_enabled": "QA_DISPLAY_PRICE_ENABLED",
+                 "enable_db_fallback": "QA_ENABLE_DB_FALLBACK", "enable_web_fallback": "QA_ENABLE_WEB_FALLBACK",
+                 "fallback_timeout_seconds": "QA_FALLBACK_TIMEOUT_SECONDS"}
         kwargs = {}
         for field in cls.model_fields:
             value = values.get(names.get(field, field.upper()))

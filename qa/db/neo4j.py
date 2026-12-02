@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..core.deadline import remaining
 from ..core.errors import BackendUnavailable, KnowledgeNotReady
 
 if TYPE_CHECKING:
@@ -26,6 +27,13 @@ def read_cypher(driver, database: str, query: str, parameters: dict) -> list[dic
 
     try:
         with driver.session(database=database, default_access_mode=READ_ACCESS) as session:
+            budget = remaining()
+            if budget is not None:
+                with session.begin_transaction(timeout=budget) as tx:
+                    rows = [dict(row) for row in tx.run(query, **parameters)]
+                    tx.commit()
+                    remaining()
+                    return rows
             return session.execute_read(lambda tx: [dict(row) for row in tx.run(query, **parameters)])
     except (Neo4jError, ServiceUnavailable, SessionExpired) as exc:
         raise BackendUnavailable("Neo4j 连接或查询失败，请核对实际数据库名、凭据和权限。") from exc

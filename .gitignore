@@ -9,6 +9,8 @@ __pycache__/
 .idea/
 .vscode/
 .streamlit/secrets.toml
+/fronted/node_modules/
+/fronted/dist/
 *.log
 *.dump
 
